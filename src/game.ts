@@ -1,10 +1,9 @@
 import * as T from 'three'
+import { cap, norm, driveControls, driveMotion } from './driving'
 import { car, character, diorama, lighting, pieceMesh, world, ball } from './art'
 import { baseHeight, carStart, egg, flags, inArena, onIsland, parts, pieceTop, plot, spawn, type Piece, type Player, type Pose, type Save } from './data'
 
-const cap = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v))
 const gap = (a: {x: number; z: number}, b: {x: number; z: number}) => Math.hypot(a.x - b.x, a.z - b.z)
-const norm = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const steer = (from: number, to: number, amount: number) => from + norm(to - from) * amount
 
 type Events = {
@@ -149,12 +148,21 @@ export class Game {
     if (this.mount) this.observer.unobserve(this.mount)
     this.mount = mount
     this.gameActive = active
+    this.renderer.setAnimationLoop(ms => this.frame(ms))
     this.renderer.shadowMap.needsUpdate = true
     this.pause = false
     this.clearInput()
     mount.append(this.renderer.domElement)
     this.observer.observe(mount)
     this.resize()
+  }
+
+  suspend() {
+    this.gameActive = false
+    this.clearInput()
+    this.renderer.setAnimationLoop(null)
+    if (this.mount) this.observer.unobserve(this.mount)
+    this.mount = undefined
   }
 
   resize() {
@@ -513,12 +521,7 @@ export class Game {
   }
 
   private controls() {
-    const on = (...codes: string[]) => codes.some(code => this.keys.has(code)) ? 1 : 0
-    return {
-      x: cap(on('ArrowRight', 'KeyD') - on('ArrowLeft', 'KeyA') + this.joystick.x, -1, 1),
-      y: cap(on('ArrowUp', 'KeyW') - on('ArrowDown', 'KeyS') - this.joystick.y, -1, 1),
-      brake: this.keys.has('Space'),
-    }
+    return driveControls(this.keys, this.joystick)
   }
 
   private walk(dt: number) {
@@ -567,11 +570,9 @@ export class Game {
     const p = this.vehicle
     const ctrl = this.controls()
     if (!this.upsideDown) {
-      const opposite = ctrl.y !== 0 && this.speed * ctrl.y < -.7
-      const want = ctrl.brake ? 0 : ctrl.y * (ctrl.y > 0 ? 13.5 : 5.8)
-      const acceleration = ctrl.brake || opposite ? 25 : ctrl.y === 0 ? 6.5 : 9.4
-      this.speed += cap(want - this.speed, -acceleration * dt, acceleration * dt)
-      p.angle = norm(p.angle - ctrl.x * Math.min(1, Math.abs(this.speed) / 2) * dt * 1.69 * (this.speed >= 0 ? 1 : -1))
+      const motion = driveMotion(this.speed, p.angle, ctrl, dt)
+      this.speed = motion.speed
+      p.angle = motion.angle
       const nx = p.x + Math.sin(p.angle) * this.speed * dt
       const nz = p.z + Math.cos(p.angle) * this.speed * dt
       if (this.wall(nx, nz, p.y, .79, .25)) {

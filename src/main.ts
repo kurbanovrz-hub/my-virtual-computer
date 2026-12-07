@@ -4,11 +4,13 @@ import { io } from 'socket.io-client'
 import { heroes, load, paintItems, parts, type Piece, type Player } from './data'
 import { icon } from './icons'
 import { Game } from './game'
+import { bindStick } from './driving'
+import { Chapter, loadChapter } from './kaspiysk/chapter'
 
 const root = document.querySelector<HTMLDivElement>('#app')!
 const state = load()
-type Screen = 'desktop' | 'game'
-type Dialog = 'heroes' | 'rooms' | 'shop' | 'controls' | 'pause'
+type Screen = 'desktop' | 'game' | 'chapter'
+type Dialog = 'worlds' | 'heroes' | 'rooms' | 'shop' | 'controls' | 'pause'
 type Message = { id: string; hero: number; text: string }
 type RoomData = { code: string; players: Player[]; pieces: Piece[]; chat: Message[] }
 const serverUrl = import.meta.env.VITE_SERVER_URL?.trim() || ''
@@ -23,6 +25,7 @@ let webglFailed = false
 let lastFocus: HTMLElement | null = null
 let dialogFocus = false
 let pending = false
+let chapter: Chapter | undefined
 
 const save = () => {
   try { localStorage.setItem('clay-computer-v1', JSON.stringify(state)) }
@@ -150,7 +153,20 @@ function renderDialog() {
   }
   let title = ''
   let content = ''
-  if (dialog === 'heroes') {
+  if (dialog === 'worlds') {
+    title = 'Во что сыграем?'
+    const progress = loadChapter().stage
+    content = `<div class="choose-world">
+      <button class="world-option" data-action="island">
+        <span class="world-tile">${icon('flag', 29)} <b>ОСТРОВ</b></span>
+        <strong>Пластилиновый остров</strong><small>${state.stage > 0 || state.pieces.length ? 'Продолжить на острове' : 'Приключение и строительство'}</small>
+      </button>
+      <button class="world-option chapter-option" data-action="chapter">
+        <span class="world-tile">${icon('car', 28)} <b>ЛЕТО 1999</b></span>
+        <strong>Каспийск-99: Угнали гараж!</strong><small>${progress === 'intro' ? 'Первая глава' : progress === 'complete' ? 'Финал и повтор главы' : 'Продолжить главу'}</small>
+      </button>
+    </div>`
+  } else if (dialog === 'heroes') {
     title = 'Выбери скрепыша'
     content = `<div class="hero-grid">${heroes.map((h, i) => `<button class="hero-card ${i === selectedHero ? 'chosen' : ''}" data-action="hero" data-value="${i}" aria-pressed="${i === selectedHero}"><span class="hero-portrait" style="--portrait:${h.backdrop}">${portraits(i)}<span class="hero-tick">${icon('check', 17)}</span></span><strong>${h.name}</strong><small>${h.description}</small></button>`).join('')}</div>
       <div class="modal-footer"><button class="primary" data-action="start">${icon('play', 18)} На остров ${icon('arrow', 18)}</button></div>`
@@ -292,33 +308,22 @@ function updateGame() {
 
 function bindJoystick() {
   const stick = document.querySelector<HTMLElement>('#joystick')!
-  let pointer: number | undefined
-  const move = (e: PointerEvent) => {
-    if (pointer !== e.pointerId || !game || dialog) return
-    const b = stick.getBoundingClientRect()
-    const x = e.clientX - b.x - b.width / 2
-    const y = e.clientY - b.y - b.height / 2
-    const size = Math.max(27, Math.hypot(x, y))
-    game.joystick = { x: x / size, y: y / size }
-    stick.style.setProperty('--jx', `${x / size * 27}px`)
-    stick.style.setProperty('--jy', `${y / size * 27}px`)
-  }
-  stick.addEventListener('pointerdown', e => {
-    if (pointer !== undefined) return
-    pointer = e.pointerId
-    stick.setPointerCapture(e.pointerId)
-    move(e)
+  bindStick(stick, (x, y) => {
+    if (game && !dialog) game.joystick = { x, y }
   })
-  stick.addEventListener('pointermove', move)
-  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
-    stick.addEventListener(event, e => {
-      if (pointer !== e.pointerId) return
-      pointer = undefined
-      if (game) game.joystick = { x: 0, y: 0 }
-      stick.style.setProperty('--jx', '0px')
-      stick.style.setProperty('--jy', '0px')
-    })
-  }
+}
+
+function enterChapter() {
+  if (!game) return
+  dialog = null
+  lastFocus = null
+  game.suspend()
+  screen = 'chapter'
+  chapter = new Chapter(root, game.renderer, () => {
+    chapter?.stop()
+    chapter = undefined
+    desktop()
+  })
 }
 
 function renderChat() {
@@ -421,7 +426,9 @@ root.addEventListener('click', e => {
   if ((action === 'play' || action === 'rooms') && webglFailed) return toast('Для игры нужен браузер с поддержкой WebGL')
   switch (action) {
     case 'home': return home()
-    case 'play':
+    case 'play': return showDialog('worlds')
+    case 'chapter': return enterChapter()
+    case 'island':
       selectedHero = state.hero
       return showDialog('heroes')
     case 'rooms': return showDialog('rooms')
@@ -523,6 +530,6 @@ window.addEventListener('keydown', e => {
     }
   }
 })
-window.addEventListener('pagehide', () => game?.storeCar())
+window.addEventListener('pagehide', () => { if (screen === 'game') game?.storeCar() })
 
 desktop()

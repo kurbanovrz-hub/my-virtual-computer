@@ -45,7 +45,7 @@ function mesh(g: T.BufferGeometry, color: string, x: number, y: number, z: numbe
   return m
 }
 
-function batchStatic(root: T.Object3D, excluded: T.Object3D[] = []) {
+export function batchStatic(root: T.Object3D, excluded: T.Object3D[] = []) {
   root.updateMatrixWorld(true)
   const groups = new Map<string, T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[]>()
   const collect = (object: T.Object3D) => {
@@ -87,7 +87,7 @@ export function ball(w: number, h: number, d: number, color: string, x = 0, y = 
   return m
 }
 
-function cylinder(top: number, bottom: number, h: number, color: string, x: number, y: number, z: number, sides = 24) {
+export function cylinder(top: number, bottom: number, h: number, color: string, x: number, y: number, z: number, sides = 24) {
   return mesh(geometry(`c${top},${bottom},${h},${sides}`, () => new T.CylinderGeometry(top, bottom, h, sides)), color, x, y, z)
 }
 
