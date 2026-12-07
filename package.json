@@ -1,0 +1,23 @@
+{
+  "name": "virtual-clay-computer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs --dev",
+    "build": "tsc --noEmit && vite build",
+    "start": "node server.mjs",
+    "build:pages": "tsc --noEmit && vite build --mode pages"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "express": "^5.1.0",
+    "socket.io": "^4.8.1",
+    "socket.io-client": "^4.8.1",
+    "three": "^0.179.1"
+  },
+  "devDependencies": {
+    "@types/three": "^0.179.0",
+    "typescript": "^5.9.2",
+    "vite": "^7.1.2"
+  }
+}
